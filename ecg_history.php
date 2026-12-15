@@ -4,13 +4,13 @@
 RAVI4 PATIENT MONITORING SYSTEM
 File: ecg_history.php
 
-REVISED ECG DISPLAY
+REVISED ECG DISPLAY - FIVE SECOND VIEW
 
 1. Patient-specific ECG history.
 2. Patient and device identity.
 3. Dark ECG monitor background.
-4. Green ECG waveform.
-5. Improved grid and waveform visibility.
+4. Green continuous waveform.
+5. Five separate one-second display rows.
 6. Automatic vertical scaling.
 7. CSV, PNG and PDF downloads.
 
@@ -174,10 +174,6 @@ foreach ($recordings as $recording) {
 
 <style>
 
-/* -----------------------------------------------------
-   GENERAL PAGE
------------------------------------------------------ */
-
 * {
     box-sizing: border-box;
 }
@@ -194,10 +190,6 @@ body {
     max-width: 1200px;
     margin: auto;
 }
-
-/* -----------------------------------------------------
-   HEADER
------------------------------------------------------ */
 
 .header {
     background: #174a75;
@@ -226,10 +218,6 @@ body {
     background: #dceaf5;
 }
 
-/* -----------------------------------------------------
-   INFORMATION
------------------------------------------------------ */
-
 .info {
     background: white;
     padding: 15px;
@@ -237,10 +225,6 @@ body {
     margin-bottom: 15px;
     line-height: 1.8;
 }
-
-/* -----------------------------------------------------
-   RECORD CARD
------------------------------------------------------ */
 
 .record-card {
     background: white;
@@ -270,10 +254,6 @@ body {
     font-size: 14px;
 }
 
-/* -----------------------------------------------------
-   ECG GRAPH CONTAINER
------------------------------------------------------ */
-
 .ecg-heading {
     color: #174a75;
     margin-top: 22px;
@@ -286,30 +266,18 @@ body {
     margin-bottom: 8px;
 }
 
-/* -----------------------------------------------------
-   ECG CANVAS
------------------------------------------------------ */
-
 .ecg-canvas {
     width: 100%;
-    height: 360px;
+    height: 700px;
     display: block;
-
     background: #06130e;
-
     border: 2px solid #193b2c;
     border-radius: 7px;
-
     margin-top: 10px;
-
     box-shadow:
         inset 0 0 15px rgba(0,0,0,0.7),
         0 2px 8px rgba(0,0,0,0.15);
 }
-
-/* -----------------------------------------------------
-   ECG MEASUREMENTS
------------------------------------------------------ */
 
 .ecg-statistics {
     display: flex;
@@ -332,10 +300,6 @@ body {
     color: #174a75;
     margin-bottom: 5px;
 }
-
-/* -----------------------------------------------------
-   DOWNLOAD BUTTONS
------------------------------------------------------ */
 
 .download-buttons {
     display: flex;
@@ -404,10 +368,6 @@ body {
 
     .download-buttons button {
         width: 100%;
-    }
-
-    .ecg-canvas {
-        height: 300px;
     }
 
 }
@@ -573,14 +533,15 @@ body {
 
                 <div class="ecg-subtitle">
                     Green trace: recorded ADC samples.
-                    Display uses automatic vertical scaling.
+                    Five one-second display rows.
+                    Automatic vertical scaling.
                 </div>
 
                 <canvas
                     class="ecg-canvas"
                     id="ecg_canvas_<?php echo $recordingId; ?>"
                     width="1600"
-                    height="360">
+                    height="700">
                 </canvas>
 
                 <div
@@ -669,7 +630,8 @@ echo json_encode(
 
 
 // -------------------------------------------------------
-// DRAW ECG GRID AND WAVEFORM
+// DRAW ECG GRAPH
+// One second per row
 // -------------------------------------------------------
 
 function drawECGGraph(recording) {
@@ -684,232 +646,206 @@ function drawECGGraph(recording) {
         return;
     }
 
-    const ctx = canvas.getContext("2d");
+    const samplesPerSecond =
+        recording.sample_rate > 0
+            ? recording.sample_rate
+            : 250;
 
-    const cssWidth = canvas.clientWidth;
+    const rowCount = Math.ceil(
+        samples.length / samplesPerSecond
+    );
 
-    const cssHeight = canvas.clientHeight;
+    const rowHeight = 140;
+
+    canvas.style.height =
+        (rowCount * rowHeight) + "px";
 
     const pixelRatio = Math.max(
         1,
         window.devicePixelRatio || 1
     );
 
-    canvas.width = Math.round(cssWidth * pixelRatio);
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = canvas.clientHeight;
 
+    if (!cssWidth || !cssHeight) {
+        return;
+    }
+
+    canvas.width = Math.round(cssWidth * pixelRatio);
     canvas.height = Math.round(cssHeight * pixelRatio);
 
-    const width = canvas.width;
+    const ctx = canvas.getContext("2d");
 
+    const width = canvas.width;
     const height = canvas.height;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    ctx.clearRect(0, 0, width, height);
-
-    // ---------------------------------------------------
-    // BACKGROUND
-    // ---------------------------------------------------
+    // Background
 
     ctx.fillStyle = "#06130e";
-
     ctx.fillRect(0, 0, width, height);
 
-    // ---------------------------------------------------
-    // MINOR GRID
-    // ---------------------------------------------------
-
-    const minor = 20 * pixelRatio;
-
-    ctx.beginPath();
-
-    ctx.strokeStyle = "rgba(60, 150, 90, 0.23)";
-
-    ctx.lineWidth = 1 * pixelRatio;
-
-    for (let x = 0; x <= width; x += minor) {
-
-        ctx.moveTo(x, 0);
-
-        ctx.lineTo(x, height);
-
-    }
-
-    for (let y = 0; y <= height; y += minor) {
-
-        ctx.moveTo(0, y);
-
-        ctx.lineTo(width, y);
-
-    }
-
-    ctx.stroke();
-
-    // ---------------------------------------------------
-    // MAJOR GRID
-    // ---------------------------------------------------
-
-    const major = 100 * pixelRatio;
-
-    ctx.beginPath();
-
-    ctx.strokeStyle = "rgba(70, 190, 110, 0.42)";
-
-    ctx.lineWidth = 1.4 * pixelRatio;
-
-    for (let x = 0; x <= width; x += major) {
-
-        ctx.moveTo(x, 0);
-
-        ctx.lineTo(x, height);
-
-    }
-
-    for (let y = 0; y <= height; y += major) {
-
-        ctx.moveTo(0, y);
-
-        ctx.lineTo(width, y);
-
-    }
-
-    ctx.stroke();
-
-    // ---------------------------------------------------
-    // FIND ACTUAL SAMPLE RANGE
-    // ---------------------------------------------------
+    // Calculate recording range
 
     let minValue = samples[0];
-
     let maxValue = samples[0];
-
     let sum = 0;
 
     for (let i = 0; i < samples.length; i++) {
 
         const value = samples[i];
 
-        if (value < minValue) {
-            minValue = value;
-        }
-
-        if (value > maxValue) {
-            maxValue = value;
-        }
+        if (value < minValue) minValue = value;
+        if (value > maxValue) maxValue = value;
 
         sum += value;
-
     }
 
     const average = sum / samples.length;
-
     const range = maxValue - minValue;
 
-    // ---------------------------------------------------
-    // VERTICAL DISPLAY SCALE
-    // ---------------------------------------------------
+    const margin = range > 0 ? range * 0.08 : 1;
 
-    const padding = 25 * pixelRatio;
+    const lowerLimit = minValue - margin;
+    const upperLimit = maxValue + margin;
 
-    const plotHeight = height - (padding * 2);
+    const leftMargin = 55 * pixelRatio;
+    const rightMargin = 15 * pixelRatio;
 
-    const plotWidth = width;
+    const plotWidth = width - leftMargin - rightMargin;
 
-    let lowerLimit = minValue;
+    const actualRowHeight = height / rowCount;
 
-    let upperLimit = maxValue;
+    // Draw one-second rows
 
-    // Add a small margin around the actual range.
-    if (range > 0) {
+    for (let row = 0; row < rowCount; row++) {
 
-        const margin = range * 0.08;
+        const rowTop = row * actualRowHeight;
+        const rowBottom = rowTop + actualRowHeight;
 
-        lowerLimit = minValue - margin;
+        const padding = 18 * pixelRatio;
 
-        upperLimit = maxValue + margin;
+        const plotTop = rowTop + padding;
 
-    } else {
+        const plotHeight =
+            actualRowHeight - (padding * 2);
 
-        lowerLimit = minValue - 1;
+        // Minor grid
 
-        upperLimit = maxValue + 1;
+        ctx.beginPath();
 
-    }
+        ctx.strokeStyle = "rgba(60,150,90,0.25)";
+        ctx.lineWidth = pixelRatio;
 
-    // ---------------------------------------------------
-    // DRAW CENTER REFERENCE LINE
-    // ---------------------------------------------------
+        const grid = 10 * pixelRatio;
 
-    const centerY = height / 2;
+        for (let x = leftMargin; x <= width; x += grid) {
 
-    ctx.beginPath();
-
-    ctx.strokeStyle = "rgba(120, 190, 130, 0.35)";
-
-    ctx.lineWidth = 1 * pixelRatio;
-
-    ctx.setLineDash([5 * pixelRatio, 5 * pixelRatio]);
-
-    ctx.moveTo(0, centerY);
-
-    ctx.lineTo(width, centerY);
-
-    ctx.stroke();
-
-    ctx.setLineDash([]);
-
-    // ---------------------------------------------------
-    // DRAW ECG WAVEFORM
-    // ---------------------------------------------------
-
-    ctx.beginPath();
-
-    ctx.lineJoin = "round";
-
-    ctx.lineCap = "round";
-
-    for (let i = 0; i < samples.length; i++) {
-
-        const x =
-            (i / (samples.length - 1)) * plotWidth;
-
-        const normalized =
-            (samples[i] - lowerLimit) /
-            (upperLimit - lowerLimit);
-
-        const y =
-            padding +
-            (1 - normalized) * plotHeight;
-
-        if (i === 0) {
-
-            ctx.moveTo(x, y);
-
-        } else {
-
-            ctx.lineTo(x, y);
-
+            ctx.moveTo(x, rowTop);
+            ctx.lineTo(x, rowBottom);
         }
 
+        for (let y = rowTop; y <= rowBottom; y += grid) {
+
+            ctx.moveTo(leftMargin, y);
+            ctx.lineTo(width, y);
+        }
+
+        ctx.stroke();
+
+        // Major horizontal grid
+
+        ctx.beginPath();
+
+        ctx.strokeStyle = "rgba(70,190,110,0.45)";
+        ctx.lineWidth = 1.2 * pixelRatio;
+
+        for (
+            let y = rowTop;
+            y <= rowBottom;
+            y += 50 * pixelRatio
+        ) {
+
+            ctx.moveTo(leftMargin, y);
+            ctx.lineTo(width, y);
+        }
+
+        ctx.stroke();
+
+        // Row label
+
+        ctx.fillStyle = "#a6c9ad";
+
+        ctx.font = `${12 * pixelRatio}px Arial`;
+
+        ctx.fillText(
+            (row + 1) + " sec",
+            6 * pixelRatio,
+            rowTop + 22 * pixelRatio
+        );
+
+        // Sample range for this second
+
+        const start = row * samplesPerSecond;
+
+        const end = Math.min(
+            start + samplesPerSecond,
+            samples.length
+        );
+
+        const count = end - start;
+
+        if (count < 2) continue;
+
+        // Continuous waveform
+
+        ctx.beginPath();
+
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        for (let i = start; i < end; i++) {
+
+            const localIndex = i - start;
+
+            const x =
+                leftMargin +
+                (localIndex / Math.max(1, count - 1)) *
+                plotWidth;
+
+            const normalized =
+                (samples[i] - lowerLimit) /
+                (upperLimit - lowerLimit);
+
+            const y =
+                plotTop +
+                (1 - normalized) * plotHeight;
+
+            if (localIndex === 0) {
+
+                ctx.moveTo(x, y);
+
+            } else {
+
+                ctx.lineTo(x, y);
+
+            }
+        }
+
+        ctx.shadowColor = "#00ff66";
+        ctx.shadowBlur = 3 * pixelRatio;
+
+        ctx.strokeStyle = "#00ff66";
+        ctx.lineWidth = 1.8 * pixelRatio;
+
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
     }
 
-    // Green glow.
-
-    ctx.shadowColor = "#00ff66";
-
-    ctx.shadowBlur = 7 * pixelRatio;
-
-    ctx.strokeStyle = "#00ff66";
-
-    ctx.lineWidth = 2.8 * pixelRatio;
-
-    ctx.stroke();
-
-    ctx.shadowBlur = 0;
-
-    // ---------------------------------------------------
-    // SAMPLE STATISTICS
-    // ---------------------------------------------------
+    // Statistics
 
     const stats = document.getElementById(
         "ecg_stats_" + recording.id
@@ -943,14 +879,12 @@ function drawECGGraph(recording) {
                 ${samples.length}
             </div>
         `;
-
     }
-
 }
 
 
 // -------------------------------------------------------
-// DRAW ALL ECG RECORDINGS
+// DRAW ALL GRAPHS
 // -------------------------------------------------------
 
 function drawAllECGGraphs() {
@@ -960,12 +894,19 @@ function drawAllECGGraphs() {
         drawECGGraph(recording);
 
     });
-
 }
+
+// Wait until layout dimensions are available.
 
 document.addEventListener(
     "DOMContentLoaded",
-    drawAllECGGraphs
+    function() {
+
+        requestAnimationFrame(function() {
+            drawAllECGGraphs();
+        });
+
+    }
 );
 
 
@@ -983,7 +924,7 @@ window.addEventListener("resize", function() {
 
         drawAllECGGraphs();
 
-    }, 150);
+    }, 200);
 
 });
 
@@ -999,7 +940,6 @@ function getECGRecording(recordingId) {
         return recording.id === recordingId;
 
     });
-
 }
 
 
@@ -1014,7 +954,6 @@ function downloadECGCSV(recordingId) {
     if (!recording || recording.samples.length === 0) {
 
         alert("ECG sample data is not available.");
-
         return;
     }
 
@@ -1030,7 +969,6 @@ function downloadECGCSV(recordingId) {
             (index + 1) + "," +
             time + "," +
             value + "\n";
-
     });
 
     const blob = new Blob(
@@ -1057,7 +995,6 @@ function downloadECGCSV(recordingId) {
     document.body.removeChild(link);
 
     URL.revokeObjectURL(url);
-
 }
 
 
@@ -1072,7 +1009,6 @@ function downloadECGPNG(recordingId) {
     if (!recording) {
 
         alert("ECG recording not found.");
-
         return;
     }
 
@@ -1083,7 +1019,6 @@ function downloadECGPNG(recordingId) {
     if (!canvas) {
 
         alert("ECG graph is not available.");
-
         return;
     }
 
@@ -1102,7 +1037,6 @@ function downloadECGPNG(recordingId) {
     link.click();
 
     document.body.removeChild(link);
-
 }
 
 
@@ -1117,7 +1051,6 @@ function downloadECGPDF(recordingId) {
     if (!recording) {
 
         alert("ECG recording not found.");
-
         return;
     }
 
@@ -1128,7 +1061,6 @@ function downloadECGPDF(recordingId) {
     if (!canvas) {
 
         alert("ECG graph is not available.");
-
         return;
     }
 
@@ -1138,10 +1070,7 @@ function downloadECGPDF(recordingId) {
 
     if (!printWindow) {
 
-        alert(
-            "Please allow pop-ups for this website."
-        );
-
+        alert("Please allow pop-ups for this website.");
         return;
     }
 
@@ -1160,11 +1089,19 @@ function downloadECGPDF(recordingId) {
                 };
 
                 return replacements[character];
-
             }
         );
-
     }
+
+    const patientName = <?php
+        echo json_encode(
+            $patient_name,
+            JSON_HEX_TAG |
+            JSON_HEX_APOS |
+            JSON_HEX_QUOT |
+            JSON_HEX_AMP
+        );
+    ?>;
 
     const reportHTML = `
         <!DOCTYPE html>
@@ -1199,11 +1136,9 @@ function downloadECGPDF(recordingId) {
                 }
 
                 @media print {
-
                     body {
                         padding: 10px;
                     }
-
                 }
 
             </style>
@@ -1217,7 +1152,7 @@ function downloadECGPDF(recordingId) {
             <div class="details">
 
                 <strong>Patient:</strong>
-                ${escapeHTML(<?php echo json_encode($patient_name); ?>)}
+                ${escapeHTML(patientName)}
                 <br>
 
                 <strong>Patient ID:</strong>
@@ -1266,11 +1201,9 @@ function downloadECGPDF(recordingId) {
     printWindow.onload = function() {
 
         printWindow.focus();
-
         printWindow.print();
 
     };
-
 }
 
 </script>
