@@ -4,71 +4,54 @@
 RAVI4 PATIENT MONITORING SYSTEM
 File: ecg_history.php
 
-PURPOSE:
-1. Display historical ECG recordings.
-2. Show patient ID and device ID for every recording.
-3. Show recording date, sample rate and sample count.
-4. Display ECG waveform as a continuous line graph.
-5. Download ECG sample data as CSV.
-6. Download ECG graph as PNG.
-7. Print / save ECG graph as PDF.
+REVISED ECG DISPLAY
+
+1. Patient-specific ECG history.
+2. Patient and device identity.
+3. Dark ECG monitor background.
+4. Green ECG waveform.
+5. Improved grid and waveform visibility.
+6. Automatic vertical scaling.
+7. CSV, PNG and PDF downloads.
+
+DATABASE:
+ecg_readings
 
 SECURITY:
-- Uses patient_access.php.
-- Gets patient ID and device ID from the authenticated session.
-- Retrieves records using BOTH patient_id and device_id.
-- Never retrieves records using device_id alone.
-
-DATABASE TABLE:
-ecg_readings
+Both patient_id and device_id are compulsory.
 =========================================================
 */
 
-
 // -------------------------------------------------------
-// 1. VERIFY RAVI4 PATIENT ACCESS
+// 1. VERIFY PATIENT ACCESS
 // -------------------------------------------------------
 
 require_once __DIR__ . "/patient_access.php";
-
 
 // -------------------------------------------------------
 // 2. VERIFY DATABASE CONNECTION
 // -------------------------------------------------------
 
 if (!isset($db) || !($db instanceof mysqli)) {
-    error_log("Ravi4 ECG history: Database connection unavailable.");
+    error_log("Ravi4 ECG history: Database unavailable.");
     die("Database connection is unavailable.");
 }
-
 
 // -------------------------------------------------------
 // 3. VERIFY PATIENT AND DEVICE ID
 // -------------------------------------------------------
 
 $patient_id = trim((string)$patient_id);
-$device_id  = trim((string)$device_id);
+$device_id = trim((string)$device_id);
 $patient_name = trim((string)$patient_name);
 
 if ($patient_id === "" || $device_id === "") {
-    error_log("Ravi4 ECG history: Missing patient or device identity.");
     die("Patient access information is incomplete.");
 }
 
-
 // -------------------------------------------------------
-// 4. GET ONLY THIS PATIENT'S ECG RECORDINGS
+// 4. RETRIEVE PATIENT-SPECIFIC ECG RECORDINGS
 // -------------------------------------------------------
-
-// IMPORTANT:
-// Both patient_id and device_id are compulsory filters.
-//
-// Example:
-// P1004 + ESP32-01 can see only P1004 records from ESP32-01.
-// P1001 + ESP32-01 can see only P1001 records from ESP32-01.
-//
-// Even if both patients share ESP32-01, their histories
-// remain separate.
 
 $sql = "
     SELECT
@@ -90,14 +73,14 @@ $sql = "
 $stmt = $db->prepare($sql);
 
 if (!$stmt) {
-    error_log("Ravi4 ECG history prepare error: " . $db->error);
+    error_log("ECG prepare error: " . $db->error);
     die("Unable to load ECG history.");
 }
 
 $stmt->bind_param("ss", $patient_id, $device_id);
 
 if (!$stmt->execute()) {
-    error_log("Ravi4 ECG history execute error: " . $stmt->error);
+    error_log("ECG execute error: " . $stmt->error);
     $stmt->close();
     die("Unable to load ECG history.");
 }
@@ -107,10 +90,6 @@ $result = $stmt->get_result();
 $recordings = [];
 
 while ($row = $result->fetch_assoc()) {
-
-    // Extra safety check.
-    // Do not display a row belonging to another patient
-    // or another controller.
 
     if (
         $row["patient_id"] !== $patient_id ||
@@ -124,9 +103,8 @@ while ($row = $result->fetch_assoc()) {
 
 $stmt->close();
 
-
 // -------------------------------------------------------
-// 5. SAFE DISPLAY FUNCTION
+// 5. SAFE HTML DISPLAY
 // -------------------------------------------------------
 
 function ravi4_ecg_h($value)
@@ -138,9 +116,8 @@ function ravi4_ecg_h($value)
     );
 }
 
-
 // -------------------------------------------------------
-// 6. PREPARE ECG DATA FOR JAVASCRIPT
+// 6. PREPARE ECG DATA
 // -------------------------------------------------------
 
 $ecgData = [];
@@ -160,7 +137,10 @@ foreach ($recordings as $recording) {
 
     foreach ($samples as $sample) {
 
-        if (is_numeric($sample) && is_finite((float)$sample)) {
+        if (
+            is_numeric($sample) &&
+            is_finite((float)$sample)
+        ) {
             $validSamples[] = (float)$sample;
         }
     }
@@ -185,173 +165,264 @@ foreach ($recordings as $recording) {
 
 <head>
 
-    <meta charset="UTF-8">
+<meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
 
-    <title>Ravi4 ECG History</title>
+<title>Ravi4 ECG History</title>
 
-    <style>
+<style>
 
-        body {
-            margin: 0;
-            padding: 15px;
-            font-family: Arial, sans-serif;
-            background: #f1f5f9;
-            color: #263238;
-        }
+/* -----------------------------------------------------
+   GENERAL PAGE
+----------------------------------------------------- */
 
-        .container {
-            max-width: 1100px;
-            margin: auto;
-        }
+* {
+    box-sizing: border-box;
+}
 
-        .header {
-            background: #174a75;
-            color: white;
-            padding: 20px;
-            border-radius: 9px;
-            margin-bottom: 20px;
-        }
+body {
+    margin: 0;
+    padding: 15px;
+    font-family: Arial, sans-serif;
+    background: #eef2f6;
+    color: #263238;
+}
 
-        .header h2 {
-            margin-top: 0;
-        }
+.container {
+    max-width: 1200px;
+    margin: auto;
+}
 
-        .navigation a {
-            display: inline-block;
-            background: white;
-            color: #174a75;
-            padding: 9px 13px;
-            margin: 5px 4px 0 0;
-            text-decoration: none;
-            border-radius: 5px;
-            font-size: 14px;
-        }
+/* -----------------------------------------------------
+   HEADER
+----------------------------------------------------- */
 
-        .navigation a:hover {
-            background: #dceaf5;
-        }
+.header {
+    background: #174a75;
+    color: white;
+    padding: 20px;
+    border-radius: 9px;
+    margin-bottom: 20px;
+}
 
-        .info {
-            background: white;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-            line-height: 1.8;
-        }
+.header h2 {
+    margin-top: 0;
+}
 
-        .record-card {
-            background: white;
-            padding: 18px;
-            border-radius: 8px;
-            margin-bottom: 18px;
-            box-shadow: 0 2px 7px rgba(0,0,0,0.08);
-        }
+.navigation a {
+    display: inline-block;
+    background: white;
+    color: #174a75;
+    padding: 9px 13px;
+    margin: 5px 4px 0 0;
+    text-decoration: none;
+    border-radius: 5px;
+    font-size: 14px;
+}
 
-        .record-card h3 {
-            color: #174a75;
-            margin-top: 0;
-        }
+.navigation a:hover {
+    background: #dceaf5;
+}
 
-        canvas {
-            width: 100%;
-            height: 220px;
-            border: 1px solid #d5dce3;
-            border-radius: 5px;
-            background: #fffafa;
-            display: block;
-            margin-top: 12px;
-        }
+/* -----------------------------------------------------
+   INFORMATION
+----------------------------------------------------- */
 
-        .metadata {
-            line-height: 1.8;
-            color: #465563;
-            font-size: 14px;
-        }
+.info {
+    background: white;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    line-height: 1.8;
+}
 
-        .identity {
-            background: #edf5fb;
-            padding: 10px;
-            border-radius: 5px;
-            margin: 12px 0;
-            line-height: 1.8;
-            font-size: 14px;
-        }
+/* -----------------------------------------------------
+   RECORD CARD
+----------------------------------------------------- */
 
-        .no-data {
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            color: #667788;
-        }
+.record-card {
+    background: white;
+    padding: 18px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 7px rgba(0,0,0,0.08);
+}
 
-        .download-buttons {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 15px;
-        }
+.record-card h3 {
+    color: #174a75;
+    margin-top: 0;
+}
 
-        .download-buttons button {
-            border: none;
-            padding: 11px 16px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: bold;
-            color: white;
-        }
+.metadata {
+    line-height: 1.8;
+    color: #465563;
+    font-size: 14px;
+}
 
-        .download-buttons button:hover {
-            opacity: 0.85;
-        }
+.identity {
+    background: #edf5fb;
+    padding: 10px;
+    border-radius: 5px;
+    margin: 12px 0;
+    line-height: 1.8;
+    font-size: 14px;
+}
 
-        .csv-button {
-            background: #16834a;
-        }
+/* -----------------------------------------------------
+   ECG GRAPH CONTAINER
+----------------------------------------------------- */
 
-        .png-button {
-            background: #1769aa;
-        }
+.ecg-heading {
+    color: #174a75;
+    margin-top: 22px;
+    margin-bottom: 8px;
+}
 
-        .pdf-button {
-            background: #bd3434;
-        }
+.ecg-subtitle {
+    font-size: 12px;
+    color: #657586;
+    margin-bottom: 8px;
+}
 
-        .download-note {
-            color: #667788;
-            font-size: 12px;
-            margin-top: 10px;
-        }
+/* -----------------------------------------------------
+   ECG CANVAS
+----------------------------------------------------- */
 
-        .sample-warning {
-            color: #a35b00;
-            font-size: 13px;
-            margin-top: 8px;
-        }
+.ecg-canvas {
+    width: 100%;
+    height: 360px;
+    display: block;
 
-        .footer {
-            text-align: center;
-            color: #778899;
-            font-size: 13px;
-            margin: 25px 0;
-        }
+    background: #06130e;
 
-        @media (max-width: 600px) {
+    border: 2px solid #193b2c;
+    border-radius: 7px;
 
-            .download-buttons {
-                flex-direction: column;
-            }
+    margin-top: 10px;
 
-            .download-buttons button {
-                width: 100%;
-            }
+    box-shadow:
+        inset 0 0 15px rgba(0,0,0,0.7),
+        0 2px 8px rgba(0,0,0,0.15);
+}
 
-        }
+/* -----------------------------------------------------
+   ECG MEASUREMENTS
+----------------------------------------------------- */
 
-    </style>
+.ecg-statistics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.ecg-stat {
+    flex: 1;
+    min-width: 145px;
+    background: #edf5fb;
+    padding: 10px;
+    border-radius: 5px;
+    font-size: 13px;
+}
+
+.ecg-stat strong {
+    display: block;
+    color: #174a75;
+    margin-bottom: 5px;
+}
+
+/* -----------------------------------------------------
+   DOWNLOAD BUTTONS
+----------------------------------------------------- */
+
+.download-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.download-buttons button {
+    border: none;
+    padding: 11px 16px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+    color: white;
+}
+
+.download-buttons button:hover {
+    opacity: 0.85;
+}
+
+.csv-button {
+    background: #16834a;
+}
+
+.png-button {
+    background: #1769aa;
+}
+
+.pdf-button {
+    background: #bd3434;
+}
+
+.download-note {
+    color: #667788;
+    font-size: 12px;
+    margin-top: 10px;
+}
+
+.sample-warning {
+    color: #a35b00;
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+.no-data {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    color: #667788;
+}
+
+.footer {
+    text-align: center;
+    color: #778899;
+    font-size: 13px;
+    margin: 25px 0;
+}
+
+@media (max-width: 600px) {
+
+    .download-buttons {
+        flex-direction: column;
+    }
+
+    .download-buttons button {
+        width: 100%;
+    }
+
+    .ecg-canvas {
+        height: 300px;
+    }
+
+}
+
+@media print {
+
+    .navigation,
+    .download-buttons,
+    .download-note {
+        display: none;
+    }
+
+}
+
+</style>
 
 </head>
 
@@ -359,245 +430,228 @@ foreach ($recordings as $recording) {
 
 <div class="container">
 
+<!-- PAGE HEADER -->
 
-    <!-- PAGE HEADER -->
+<div class="header">
 
-    <div class="header">
+    <h2>Patient ECG History</h2>
 
-        <h2>Patient ECG History</h2>
+    <p>
+        Patient:
+        <strong><?php echo ravi4_ecg_h($patient_name); ?></strong>
+    </p>
 
-        <p>
-            Patient:
-            <strong>
-                <?php echo ravi4_ecg_h($patient_name); ?>
-            </strong>
-        </p>
-
-        <p>
-            Patient ID:
-            <?php echo ravi4_ecg_h($patient_id); ?>
-        </p>
-
-        <p>
-            Device ID:
-            <?php echo ravi4_ecg_h($device_id); ?>
-        </p>
-
-        <div class="navigation">
-
-            <a href="index.php">Dashboard</a>
-
-            <a href="history.php">Reading History</a>
-
-            <a href="ecg_history.php">ECG History</a>
-
-            <a href="alerts.php">Alerts</a>
-
-            <a href="logout.php">Logout</a>
-
-        </div>
-
-    </div>
-
-
-    <!-- RECORDING INFORMATION -->
-
-    <div class="info">
-
-        <strong>Logged-in patient:</strong>
+    <p>
+        Patient ID:
         <?php echo ravi4_ecg_h($patient_id); ?>
+    </p>
 
-        <br>
-
-        <strong>Assigned controller:</strong>
+    <p>
+        Device ID:
         <?php echo ravi4_ecg_h($device_id); ?>
+    </p>
 
-        <br>
+    <div class="navigation">
 
-        <strong>Total ECG recordings displayed:</strong>
-        <?php echo count($recordings); ?>
+        <a href="index.php">Dashboard</a>
 
-        <br>
+        <a href="history.php">Reading History</a>
 
-        Maximum records displayed: 50
+        <a href="ecg_history.php">ECG History</a>
 
-        <br>
+        <a href="alerts.php">Alerts</a>
 
-        Newest recording appears first.
-
-        <br>
-
-        Every recording is filtered by patient ID and device ID.
-
-    </div>
-
-
-    <!-- ECG RECORDINGS -->
-
-    <?php if (count($recordings) > 0): ?>
-
-        <?php foreach ($recordings as $index => $recording): ?>
-
-            <div class="record-card">
-
-                <h3>
-                    ECG Recording #<?php echo (int)$recording["id"]; ?>
-                </h3>
-
-                <!-- RECORD IDENTITY -->
-
-                <div class="identity">
-
-                    <strong>Patient ID:</strong>
-                    <?php echo ravi4_ecg_h($recording["patient_id"]); ?>
-
-                    <br>
-
-                    <strong>Device ID:</strong>
-                    <?php echo ravi4_ecg_h($recording["device_id"]); ?>
-
-                </div>
-
-
-                <!-- RECORDING DETAILS -->
-
-                <div class="metadata">
-
-                    <strong>Date / Time:</strong>
-
-                    <?php
-                    echo ravi4_ecg_h($recording["recorded_at"]);
-                    ?>
-
-                    <br>
-
-                    <strong>Sample Rate:</strong>
-
-                    <?php
-                    echo ravi4_ecg_h($recording["sample_rate"]);
-                    ?>
-
-                    samples/second
-
-                    <br>
-
-                    <strong>Stored Sample Count:</strong>
-
-                    <?php
-                    echo ravi4_ecg_h($recording["sample_count"]);
-                    ?>
-
-                    <br>
-
-                    <strong>Decoded Sample Count:</strong>
-
-                    <?php
-                    echo count($ecgData[$index]["samples"]);
-                    ?>
-
-                    <br>
-
-                    <strong>Mode:</strong>
-
-                    <?php
-                    echo ravi4_ecg_h($recording["mode"]);
-                    ?>
-
-                </div>
-
-
-                <?php
-                $samples = $ecgData[$index]["samples"];
-                $recordingId = (int)$recording["id"];
-                ?>
-
-                <?php if (
-                    count($samples) > 1 &&
-                    $ecgData[$index]["sample_count"] === count($samples)
-                ): ?>
-
-                    <!-- ECG GRAPH -->
-
-                    <canvas
-                        id="ecg_canvas_<?php echo $recordingId; ?>"
-                        width="1000"
-                        height="220">
-                    </canvas>
-
-
-                    <!-- DOWNLOAD BUTTONS -->
-
-                    <div class="download-buttons">
-
-                        <button
-                            type="button"
-                            class="csv-button"
-                            onclick="downloadECGCSV(<?php echo $recordingId; ?>)">
-                            Download CSV
-                        </button>
-
-                        <button
-                            type="button"
-                            class="png-button"
-                            onclick="downloadECGPNG(<?php echo $recordingId; ?>)">
-                            Download PNG
-                        </button>
-
-                        <button
-                            type="button"
-                            class="pdf-button"
-                            onclick="downloadECGPDF(<?php echo $recordingId; ?>)">
-                            Download PDF
-                        </button>
-
-                    </div>
-
-                    <div class="download-note">
-                        PDF opens a print-ready report.
-                        Select "Save as PDF" in the print window.
-                    </div>
-
-                <?php else: ?>
-
-                    <p class="sample-warning">
-                        ECG waveform is unavailable or its decoded
-                        sample count does not match the stored count.
-                        This recording is not displayed as a graph.
-                    </p>
-
-                <?php endif; ?>
-
-            </div>
-
-        <?php endforeach; ?>
-
-    <?php else: ?>
-
-        <div class="no-data">
-
-            No ECG recordings were found for this patient
-            and device.
-
-        </div>
-
-    <?php endif; ?>
-
-
-    <!-- FOOTER -->
-
-    <div class="footer">
-
-        Ravi4 Patient Monitoring System
+        <a href="logout.php">Logout</a>
 
     </div>
 
 </div>
 
+<!-- RECORDING INFORMATION -->
+
+<div class="info">
+
+    <strong>Logged-in patient:</strong>
+    <?php echo ravi4_ecg_h($patient_id); ?>
+
+    <br>
+
+    <strong>Assigned controller:</strong>
+    <?php echo ravi4_ecg_h($device_id); ?>
+
+    <br>
+
+    <strong>Total ECG recordings displayed:</strong>
+    <?php echo count($recordings); ?>
+
+    <br>
+
+    Maximum records displayed: 50
+
+    <br>
+
+    Newest recording appears first.
+
+    <br>
+
+    Records are filtered by patient ID and device ID.
+
+</div>
+
+<!-- ECG RECORDINGS -->
+
+<?php if (count($recordings) > 0): ?>
+
+    <?php foreach ($recordings as $index => $recording): ?>
+
+        <?php
+
+        $samples = $ecgData[$index]["samples"];
+
+        $recordingId = (int)$recording["id"];
+
+        $storedCount = (int)$recording["sample_count"];
+
+        $decodedCount = count($samples);
+
+        ?>
+
+        <div class="record-card">
+
+            <h3>
+                ECG Recording #<?php echo $recordingId; ?>
+            </h3>
+
+            <div class="identity">
+
+                <strong>Patient ID:</strong>
+                <?php echo ravi4_ecg_h($recording["patient_id"]); ?>
+
+                <br>
+
+                <strong>Device ID:</strong>
+                <?php echo ravi4_ecg_h($recording["device_id"]); ?>
+
+            </div>
+
+            <div class="metadata">
+
+                <strong>Date / Time:</strong>
+                <?php echo ravi4_ecg_h($recording["recorded_at"]); ?>
+
+                <br>
+
+                <strong>Sample Rate:</strong>
+                <?php echo (int)$recording["sample_rate"]; ?>
+                samples/second
+
+                <br>
+
+                <strong>Stored Sample Count:</strong>
+                <?php echo $storedCount; ?>
+
+                <br>
+
+                <strong>Decoded Sample Count:</strong>
+                <?php echo $decodedCount; ?>
+
+                <br>
+
+                <strong>Mode:</strong>
+                <?php echo ravi4_ecg_h($recording["mode"]); ?>
+
+            </div>
+
+            <?php if (
+                $decodedCount > 1 &&
+                $storedCount === $decodedCount
+            ): ?>
+
+                <h3 class="ecg-heading">
+                    ECG Waveform
+                </h3>
+
+                <div class="ecg-subtitle">
+                    Green trace: recorded ADC samples.
+                    Display uses automatic vertical scaling.
+                </div>
+
+                <canvas
+                    class="ecg-canvas"
+                    id="ecg_canvas_<?php echo $recordingId; ?>"
+                    width="1600"
+                    height="360">
+                </canvas>
+
+                <div
+                    class="ecg-statistics"
+                    id="ecg_stats_<?php echo $recordingId; ?>">
+                </div>
+
+                <div class="download-buttons">
+
+                    <button
+                        type="button"
+                        class="csv-button"
+                        onclick="downloadECGCSV(<?php echo $recordingId; ?>)">
+                        Download CSV
+                    </button>
+
+                    <button
+                        type="button"
+                        class="png-button"
+                        onclick="downloadECGPNG(<?php echo $recordingId; ?>)">
+                        Download PNG
+                    </button>
+
+                    <button
+                        type="button"
+                        class="pdf-button"
+                        onclick="downloadECGPDF(<?php echo $recordingId; ?>)">
+                        Download PDF
+                    </button>
+
+                </div>
+
+                <div class="download-note">
+                    PDF opens a print-ready report.
+                    Select Save as PDF in the print window.
+                </div>
+
+            <?php else: ?>
+
+                <p class="sample-warning">
+                    ECG waveform is unavailable or the decoded
+                    sample count does not match the stored count.
+                </p>
+
+            <?php endif; ?>
+
+        </div>
+
+    <?php endforeach; ?>
+
+<?php else: ?>
+
+    <div class="no-data">
+
+        No ECG recordings were found for this patient
+        and device.
+
+    </div>
+
+<?php endif; ?>
+
+<div class="footer">
+    Ravi4 Patient Monitoring System
+</div>
+
+</div>
 
 <script>
 
 // -------------------------------------------------------
-// ECG DATA FROM THE AUTHENTICATED PATIENT'S RECORDS
+// ECG DATA
 // -------------------------------------------------------
 
 const ECG_RECORDINGS = <?php
@@ -615,7 +669,7 @@ echo json_encode(
 
 
 // -------------------------------------------------------
-// DRAW ECG LINE GRAPHS
+// DRAW ECG GRID AND WAVEFORM
 // -------------------------------------------------------
 
 function drawECGGraph(recording) {
@@ -632,109 +686,315 @@ function drawECGGraph(recording) {
 
     const ctx = canvas.getContext("2d");
 
+    const cssWidth = canvas.clientWidth;
+
+    const cssHeight = canvas.clientHeight;
+
+    const pixelRatio = Math.max(
+        1,
+        window.devicePixelRatio || 1
+    );
+
+    canvas.width = Math.round(cssWidth * pixelRatio);
+
+    canvas.height = Math.round(cssHeight * pixelRatio);
+
     const width = canvas.width;
+
     const height = canvas.height;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     ctx.clearRect(0, 0, width, height);
 
-    // ECG grid.
+    // ---------------------------------------------------
+    // BACKGROUND
+    // ---------------------------------------------------
 
-    ctx.strokeStyle = "#f1dede";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = "#06130e";
 
-    for (let x = 0; x < width; x += 20) {
+    ctx.fillRect(0, 0, width, height);
 
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-        ctx.stroke();
+    // ---------------------------------------------------
+    // MINOR GRID
+    // ---------------------------------------------------
 
-    }
+    const minor = 20 * pixelRatio;
 
-    for (let y = 0; y < height; y += 20) {
-
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
-
-    }
-
-    // Minimum and maximum values.
-
-    let minValue = samples[0];
-    let maxValue = samples[0];
-
-    for (let i = 1; i < samples.length; i++) {
-
-        if (samples[i] < minValue) {
-            minValue = samples[i];
-        }
-
-        if (samples[i] > maxValue) {
-            maxValue = samples[i];
-        }
-
-    }
-
-    if (maxValue === minValue) {
-        maxValue = minValue + 1;
-    }
-
-    const padding = 10;
-
-    ctx.strokeStyle = "#d00000";
-    ctx.lineWidth = 1.5;
     ctx.beginPath();
 
-    for (let i = 0; i < samples.length; i++) {
+    ctx.strokeStyle = "rgba(60, 150, 90, 0.23)";
 
-        const x =
-            padding +
-            (i / (samples.length - 1)) *
-            (width - padding * 2);
+    ctx.lineWidth = 1 * pixelRatio;
 
-        const y =
-            height - padding -
-            (
-                (samples[i] - minValue) /
-                (maxValue - minValue)
-            ) *
-            (height - padding * 2);
+    for (let x = 0; x <= width; x += minor) {
 
-        if (i === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
+        ctx.moveTo(x, 0);
+
+        ctx.lineTo(x, height);
+
+    }
+
+    for (let y = 0; y <= height; y += minor) {
+
+        ctx.moveTo(0, y);
+
+        ctx.lineTo(width, y);
 
     }
 
     ctx.stroke();
 
+    // ---------------------------------------------------
+    // MAJOR GRID
+    // ---------------------------------------------------
+
+    const major = 100 * pixelRatio;
+
+    ctx.beginPath();
+
+    ctx.strokeStyle = "rgba(70, 190, 110, 0.42)";
+
+    ctx.lineWidth = 1.4 * pixelRatio;
+
+    for (let x = 0; x <= width; x += major) {
+
+        ctx.moveTo(x, 0);
+
+        ctx.lineTo(x, height);
+
+    }
+
+    for (let y = 0; y <= height; y += major) {
+
+        ctx.moveTo(0, y);
+
+        ctx.lineTo(width, y);
+
+    }
+
+    ctx.stroke();
+
+    // ---------------------------------------------------
+    // FIND ACTUAL SAMPLE RANGE
+    // ---------------------------------------------------
+
+    let minValue = samples[0];
+
+    let maxValue = samples[0];
+
+    let sum = 0;
+
+    for (let i = 0; i < samples.length; i++) {
+
+        const value = samples[i];
+
+        if (value < minValue) {
+            minValue = value;
+        }
+
+        if (value > maxValue) {
+            maxValue = value;
+        }
+
+        sum += value;
+
+    }
+
+    const average = sum / samples.length;
+
+    const range = maxValue - minValue;
+
+    // ---------------------------------------------------
+    // VERTICAL DISPLAY SCALE
+    // ---------------------------------------------------
+
+    const padding = 25 * pixelRatio;
+
+    const plotHeight = height - (padding * 2);
+
+    const plotWidth = width;
+
+    let lowerLimit = minValue;
+
+    let upperLimit = maxValue;
+
+    // Add a small margin around the actual range.
+    if (range > 0) {
+
+        const margin = range * 0.08;
+
+        lowerLimit = minValue - margin;
+
+        upperLimit = maxValue + margin;
+
+    } else {
+
+        lowerLimit = minValue - 1;
+
+        upperLimit = maxValue + 1;
+
+    }
+
+    // ---------------------------------------------------
+    // DRAW CENTER REFERENCE LINE
+    // ---------------------------------------------------
+
+    const centerY = height / 2;
+
+    ctx.beginPath();
+
+    ctx.strokeStyle = "rgba(120, 190, 130, 0.35)";
+
+    ctx.lineWidth = 1 * pixelRatio;
+
+    ctx.setLineDash([5 * pixelRatio, 5 * pixelRatio]);
+
+    ctx.moveTo(0, centerY);
+
+    ctx.lineTo(width, centerY);
+
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+
+    // ---------------------------------------------------
+    // DRAW ECG WAVEFORM
+    // ---------------------------------------------------
+
+    ctx.beginPath();
+
+    ctx.lineJoin = "round";
+
+    ctx.lineCap = "round";
+
+    for (let i = 0; i < samples.length; i++) {
+
+        const x =
+            (i / (samples.length - 1)) * plotWidth;
+
+        const normalized =
+            (samples[i] - lowerLimit) /
+            (upperLimit - lowerLimit);
+
+        const y =
+            padding +
+            (1 - normalized) * plotHeight;
+
+        if (i === 0) {
+
+            ctx.moveTo(x, y);
+
+        } else {
+
+            ctx.lineTo(x, y);
+
+        }
+
+    }
+
+    // Green glow.
+
+    ctx.shadowColor = "#00ff66";
+
+    ctx.shadowBlur = 7 * pixelRatio;
+
+    ctx.strokeStyle = "#00ff66";
+
+    ctx.lineWidth = 2.8 * pixelRatio;
+
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+
+    // ---------------------------------------------------
+    // SAMPLE STATISTICS
+    // ---------------------------------------------------
+
+    const stats = document.getElementById(
+        "ecg_stats_" + recording.id
+    );
+
+    if (stats) {
+
+        stats.innerHTML = `
+            <div class="ecg-stat">
+                <strong>Minimum ADC</strong>
+                ${minValue.toFixed(0)}
+            </div>
+
+            <div class="ecg-stat">
+                <strong>Maximum ADC</strong>
+                ${maxValue.toFixed(0)}
+            </div>
+
+            <div class="ecg-stat">
+                <strong>Average ADC</strong>
+                ${average.toFixed(2)}
+            </div>
+
+            <div class="ecg-stat">
+                <strong>ADC Variation</strong>
+                ${range.toFixed(0)}
+            </div>
+
+            <div class="ecg-stat">
+                <strong>Samples</strong>
+                ${samples.length}
+            </div>
+        `;
+
+    }
+
 }
 
 
-// Draw all graphs when page loads.
+// -------------------------------------------------------
+// DRAW ALL ECG RECORDINGS
+// -------------------------------------------------------
 
-document.addEventListener("DOMContentLoaded", function () {
+function drawAllECGGraphs() {
 
-    ECG_RECORDINGS.forEach(function (recording) {
+    ECG_RECORDINGS.forEach(function(recording) {
 
         drawECGGraph(recording);
 
     });
 
+}
+
+document.addEventListener(
+    "DOMContentLoaded",
+    drawAllECGGraphs
+);
+
+
+// -------------------------------------------------------
+// REDRAW ON WINDOW RESIZE
+// -------------------------------------------------------
+
+let ecgResizeTimer = null;
+
+window.addEventListener("resize", function() {
+
+    clearTimeout(ecgResizeTimer);
+
+    ecgResizeTimer = setTimeout(function() {
+
+        drawAllECGGraphs();
+
+    }, 150);
+
 });
 
 
 // -------------------------------------------------------
-// FIND RECORDING BY ID
+// FIND RECORDING
 // -------------------------------------------------------
 
 function getECGRecording(recordingId) {
 
-    return ECG_RECORDINGS.find(function (recording) {
+    return ECG_RECORDINGS.find(function(recording) {
 
         return recording.id === recordingId;
 
@@ -744,7 +1004,7 @@ function getECGRecording(recordingId) {
 
 
 // -------------------------------------------------------
-// DOWNLOAD ECG DATA AS CSV
+// DOWNLOAD CSV
 // -------------------------------------------------------
 
 function downloadECGCSV(recordingId) {
@@ -758,17 +1018,13 @@ function downloadECGCSV(recordingId) {
         return;
     }
 
-    let csv = "";
+    let csv = "Sample Number,Time (seconds),ECG Value\n";
 
-    csv += "Sample Number,Time (seconds),ECG Value\n";
+    recording.samples.forEach(function(value, index) {
 
-    recording.samples.forEach(function (value, index) {
-
-        let time = "";
-
-        if (recording.sample_rate > 0) {
-            time = (index / recording.sample_rate).toFixed(6);
-        }
+        const time = recording.sample_rate > 0
+            ? (index / recording.sample_rate).toFixed(6)
+            : "";
 
         csv +=
             (index + 1) + "," +
@@ -806,7 +1062,7 @@ function downloadECGCSV(recordingId) {
 
 
 // -------------------------------------------------------
-// DOWNLOAD ECG GRAPH AS PNG
+// DOWNLOAD PNG
 // -------------------------------------------------------
 
 function downloadECGPNG(recordingId) {
@@ -831,11 +1087,9 @@ function downloadECGPNG(recordingId) {
         return;
     }
 
-    const imageURL = canvas.toDataURL("image/png");
-
     const link = document.createElement("a");
 
-    link.href = imageURL;
+    link.href = canvas.toDataURL("image/png");
 
     link.download =
         "ECG_" +
@@ -853,7 +1107,7 @@ function downloadECGPNG(recordingId) {
 
 
 // -------------------------------------------------------
-// PRINT / SAVE ECG GRAPH AS PDF
+// PRINT / SAVE PDF
 // -------------------------------------------------------
 
 function downloadECGPDF(recordingId) {
@@ -878,25 +1132,24 @@ function downloadECGPDF(recordingId) {
         return;
     }
 
+    const graphImage = canvas.toDataURL("image/png");
+
     const printWindow = window.open("", "_blank");
 
     if (!printWindow) {
 
         alert(
-            "The print window was blocked. " +
-            "Please allow pop-ups for this website and try again."
+            "Please allow pop-ups for this website."
         );
 
         return;
     }
 
-    const graphImage = canvas.toDataURL("image/png");
-
     function escapeHTML(value) {
 
         return String(value ?? "").replace(
             /[&<>"']/g,
-            function (character) {
+            function(character) {
 
                 const replacements = {
                     "&": "&amp;",
@@ -945,17 +1198,12 @@ function downloadECGPDF(recordingId) {
                     border: 1px solid #ccc;
                 }
 
-                .footer {
-                    margin-top: 30px;
-                    text-align: center;
-                    font-size: 12px;
-                    color: #777;
-                }
-
                 @media print {
+
                     body {
                         padding: 10px;
                     }
+
                 }
 
             </style>
@@ -1005,10 +1253,6 @@ function downloadECGPDF(recordingId) {
 
             <img src="${graphImage}" alt="ECG Graph">
 
-            <div class="footer">
-                Ravi4 Patient Monitoring System
-            </div>
-
         </body>
         </html>
     `;
@@ -1019,7 +1263,7 @@ function downloadECGPDF(recordingId) {
 
     printWindow.document.close();
 
-    printWindow.onload = function () {
+    printWindow.onload = function() {
 
         printWindow.focus();
 
